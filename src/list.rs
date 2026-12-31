@@ -677,6 +677,10 @@ impl Nimbra {
             gpui::TouchPhase::Started => {
                 self.pull_armed = at_top && !self.pull_hold;
                 self.pull_coast = None;
+                // Draws `pull_release`, which hears them lift.
+                if self.pull_armed {
+                    cx.notify();
+                }
                 return;
             }
             gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
@@ -718,7 +722,8 @@ impl Nimbra {
             }
             self.pull_coast = None;
         }
-        if !self.pull_armed {
+        // A mouse's wheel turns in lines and never lets go: a pull by it would stay open.
+        if !self.pull_armed || !event.delta.precise() {
             return;
         }
         let dy = f32::from(event.delta.pixel_delta(to_screen(18.)).y);
@@ -732,10 +737,10 @@ impl Nimbra {
         }
     }
 
-    /// While the list is pulled: hears the fingers lift anywhere in the window. The list may
-    /// be gone from under them by then (another mailbox opened, something drawn over it), and
-    /// the strip stayed open at "Release to refresh". A new gesture closes a pull whose end
-    /// never came.
+    /// While the fingers are down on a list they can pull: hears them lift anywhere in the
+    /// window. The list may be gone from under them by then (another mailbox opened, something
+    /// drawn over it), and the strip stayed open at "Release to refresh", or the next scroll
+    /// by a mouse opened it. A new gesture closes a pull whose end never came.
     pub(super) fn pull_release(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity();
         gpui::canvas(
@@ -749,6 +754,7 @@ impl Nimbra {
                     }
                     entity.update(cx, |this, cx| {
                         if this.pull <= 0. {
+                            this.pull_armed = false;
                             return;
                         }
                         let mut end = event.clone();

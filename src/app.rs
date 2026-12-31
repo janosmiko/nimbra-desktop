@@ -8108,7 +8108,9 @@ impl Nimbra {
                 .when(self.sidebar_grab.is_some(), |d| {
                     d.child(self.sidebar_drag(cx))
                 })
-                .when(self.pull > 0., |d| d.child(self.pull_release(cx)))
+                .when(self.pull_armed || self.pull > 0., |d| {
+                    d.child(self.pull_release(cx))
+                })
                 // Deferred: painted after the panes, which would cover its right half.
                 .child(gpui::deferred(
                     div()

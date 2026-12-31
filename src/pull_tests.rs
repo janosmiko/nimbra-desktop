@@ -217,6 +217,52 @@ fn a_pull_let_go_off_the_list_closes() {
     }
 }
 
+/// A mouse's wheel over the list's rows, `lines` up: it sends moves only, with no end.
+fn mouse_wheel(nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext, lines: f32) {
+    let over = nimbra.read_with(cx, |n, _| n.list_scroll.bounds().center());
+    cx.simulate_event(ScrollEvent {
+        position: over,
+        delta: ScrollDelta::Lines(point(0., lines)),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_mouse_wheel_never_pulls_the_list() {
+    let fake = inbox_of(40);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    // Fingers put down on the list, whose lift was never heard.
+    wheel(&nimbra, cx, 0., TouchPhase::Started);
+    cx.run_until_parked();
+    mouse_wheel(&nimbra, cx, -5.);
+    assert!(scroll(&nimbra, cx) < 0.);
+    for _ in 0..10 {
+        mouse_wheel(&nimbra, cx, 5.);
+    }
+    assert_eq!(scroll(&nimbra, cx), 0.);
+    nimbra.read_with(cx, |n, _| assert_eq!(n.pull, 0.));
+}
+
+#[test]
+fn fingers_lifted_off_the_list_leave_no_pull_behind() {
+    let fake = inbox_of(40);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    for phase in [TouchPhase::Ended, TouchPhase::Cancelled] {
+        wheel(&nimbra, cx, 0., TouchPhase::Started);
+        cx.run_until_parked();
+        elsewhere(cx, phase);
+        // A mouse with a smooth wheel sends points, as the fingers do.
+        for _ in 0..10 {
+            wheel(&nimbra, cx, 8., TouchPhase::Moved);
+        }
+        cx.run_until_parked();
+        nimbra.read_with(cx, |n, _| assert_eq!(n.pull, 0., "{phase:?}"));
+    }
+}
+
 /// Swiped past where letting go marks it done: a gesture the system takes away puts the row
 /// back, and only fingers that lift run it.
 #[test]
