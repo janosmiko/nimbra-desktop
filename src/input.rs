@@ -121,15 +121,22 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("shift-enter", NewLine, Some("TextInput && multiline")),
         KeyBinding::new("up", Up, context),
         KeyBinding::new("down", Down, context),
-        // Not in every field: off a Mac these are Compose and Print.
-        KeyBinding::new("ctrl-p", Up, Some("Palette > TextInput")),
-        KeyBinding::new("ctrl-n", Down, Some("Palette > TextInput")),
         KeyBinding::new("tab", Tab, context),
         KeyBinding::new("shift-tab", BackTab, context),
     ];
     bindings.extend(line_or_word_keys(context));
     bindings.extend(insert_keys(context));
     crate::shortcuts::unique(bindings)
+}
+
+/// The command bar's own keys. Off a Mac these are Compose and Print, which apply everywhere:
+/// the later binding wins, so these are bound after the shortcuts.
+pub fn palette_bindings() -> Vec<KeyBinding> {
+    let context = Some("Palette > TextInput");
+    vec![
+        KeyBinding::new("ctrl-p", Up, context),
+        KeyBinding::new("ctrl-n", Down, context),
+    ]
 }
 
 /// The older keys for the clipboard, which the fields of Windows and Linux take beside
