@@ -227,7 +227,8 @@ The Snooze menu (`H`) and Send later's (`⇧⌘↵`) work start to finish withou
 | | `↵` or `Space` | Pick it |
 
 In every menu, the pointer and the keys move the same highlight: the row under the pointer is the one `↑` and `↓`
-move from.
+move from. `J` and `K` move it too, except in a menu with a search (they type there), Snooze, Send later and the
+composer toolbar's Font, Size, Colour and Align.
 
 Shortcuts with a bare letter (E, R, S…) work in the list and the reading pane, not while you're typing in a field.
 The menu bar has the same actions under Message (and the command palette under Edit), without the single-letter

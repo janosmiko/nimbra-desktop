@@ -2380,7 +2380,13 @@ impl MenuPopup {
         }
         let order = self.order(cx);
         let rows = order.len();
-        match keystroke.key.as_str() {
+        // J and K move too, except where they type in a search.
+        let key = match keystroke.key.as_str() {
+            "j" if self.picker.is_none() => "down",
+            "k" if self.picker.is_none() => "up",
+            key => key,
+        };
+        match key {
             "escape" => self.dismiss(window, cx),
             // A folder's folders open and fold; then back to the row's menu, or into the
             // one beside it.
@@ -2396,7 +2402,7 @@ impl MenuPopup {
                 }
             }
             "down" | "up" if rows > 0 => {
-                let by = if keystroke.key == "down" { 1 } else { rows - 1 };
+                let by = if key == "down" { 1 } else { rows - 1 };
                 let next = match self.active.and_then(|a| order.iter().position(|i| *i == a)) {
                     Some(at) => (at + by) % rows,
                     None if by == 1 => 0,
