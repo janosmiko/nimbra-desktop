@@ -726,6 +726,21 @@ fn a_rows_menu_labels_that_thread() {
 }
 
 #[test]
+fn ctrl_n_and_ctrl_p_move_in_a_menu_with_a_search() {
+    let fake = inbox();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    pick(&nimbra, cx, &[0]);
+    let menu = toolbar(&nimbra, cx, Menu::MoveTo);
+    // Work, the one under it, then Work again.
+    keys(menu, cx, "ctrl-n ctrl-n ctrl-p enter");
+    assert_eq!(
+        asked_of(&fake, "t1"),
+        ["relabel +[\"Label_9\"] -[]", "Archive"]
+    );
+}
+
+#[test]
 fn a_rows_menu_moves_another_thread_and_leaves_the_open_one_open() {
     let fake = inbox();
     let mut app = gpui::TestAppContext::single();

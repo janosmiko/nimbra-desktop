@@ -121,6 +121,9 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("shift-enter", NewLine, Some("TextInput && multiline")),
         KeyBinding::new("up", Up, context),
         KeyBinding::new("down", Down, context),
+        // Not in every field: off a Mac these are Compose and Print.
+        KeyBinding::new("ctrl-p", Up, Some("Palette > TextInput")),
+        KeyBinding::new("ctrl-n", Down, Some("Palette > TextInput")),
         KeyBinding::new("tab", Tab, context),
         KeyBinding::new("shift-tab", BackTab, context),
     ];

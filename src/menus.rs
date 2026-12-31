@@ -2352,6 +2352,18 @@ impl MenuPopup {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // Ctrl+N and Ctrl+P move too, also where a letter types in a search.
+        if keystroke.modifiers == gpui::Modifiers::control() {
+            let way = match keystroke.key.as_str() {
+                "n" => Some("down"),
+                "p" => Some("up"),
+                _ => None,
+            };
+            if let Some(way) = way {
+                let arrow = gpui::Keystroke::parse(way).unwrap_or_default();
+                return self.key_down(&arrow, window, cx);
+            }
+        }
         // A card's buttons: Tab goes through them too, and Shift-Tab back.
         if self.person.is_some() && keystroke.key == "tab" {
             let mut held = keystroke.modifiers;

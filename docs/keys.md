@@ -194,7 +194,7 @@ thread is put there, and its original goes to the trash. `Tab` switches to **Cop
 | Key | What it does |
 | --- | --- |
 | type | Find an action, a mailbox or label, or (in Move to) a place |
-| `↑` `↓` or `Tab` `⇧Tab` | Move through the rows |
+| `↑` `↓`, `⌃P` `⌃N` or `Tab` `⇧Tab` | Move through the rows (`⌃P` `⌃N` do in menus too, but not in a Space's, Snooze, Send later and the composer toolbar's) |
 | `Tab` | In Move to, when another account can take the thread: switch between Move to and Copy to |
 | `↵` | Run the action, open the mailbox, or move there |
 | `1` `2` `3` | In Move to, with nothing typed: the places moved to lately |
