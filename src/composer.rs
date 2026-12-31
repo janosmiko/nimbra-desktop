@@ -46,6 +46,8 @@ pub(super) struct Composer {
     pub(super) bcc: Entity<TextInput>,
     /// The Cc and Bcc fields are shown (after "Cc Bcc" is pressed, or when they have text).
     pub(super) show_cc: bool,
+    /// A reply's From, To, Cc and Bcc are one row that names who it goes to.
+    pub(super) folded: bool,
     /// The "Cc Bcc" button.
     pub(super) cc_pill: FocusHandle,
     /// A reply's or forward's Reply / Reply all / Forward switch, which Tab stops on too.
@@ -1543,6 +1545,7 @@ impl Nimbra {
             cc,
             bcc,
             show_cc: false,
+            folded: false,
             cc_pill: cx.focus_handle(),
             answer_pill: cx.focus_handle(),
             answer_anchor: Default::default(),
@@ -2811,7 +2814,15 @@ impl Nimbra {
             composer.full = false;
             composer.position = None;
             composer.grab = None;
-            self.pending_focus = Some(composer.to.read(cx).focus_handle(cx));
+            // Folded, To is not drawn: the keyboard goes to the message.
+            self.pending_focus = Some(if !composer.folded {
+                composer.to.read(cx).focus_handle(cx)
+            } else if let Some(line) = composer.lines.first().filter(|_| !composer.rich) {
+                line.read(cx).focus_handle(cx)
+            } else {
+                composer.focus_body = true;
+                self.editor_focus.clone()
+            });
         }
         if let Some(home) = home {
             cx.defer(move |cx| {
@@ -5189,6 +5200,7 @@ impl Nimbra {
             }
             composer.chipify(field, true, cx);
         }
+        composer.folded = !composer.chips[0].is_empty();
         composer.reply = answered.reply;
         let senders = self.scam_senders(&account);
         let input = nimbra_core::scam::Input::of_header(&source.header, &[]);
@@ -5294,6 +5306,8 @@ impl Nimbra {
         composer.reply = None;
         composer.answer = None;
         self.fill_answer(&mut composer, kind, &source, cx);
+        // The keyboard may be in one of the fields: only a reply just opened folds them.
+        composer.folded = false;
         let account = composer
             .account
             .clone()
@@ -6090,10 +6104,12 @@ impl Nimbra {
         let Some(input) = composer.input(field) else {
             return;
         };
-        if let Some(composer) = &mut self.compose
-            && composer.suggest.as_ref().is_some_and(|s| s.field != field)
-        {
-            composer.suggest = None;
+        if let Some(composer) = &mut self.compose {
+            if composer.suggest.as_ref().is_some_and(|s| s.field != field) {
+                composer.suggest = None;
+            }
+            // A folded field cannot take the keyboard.
+            composer.folded &= Composer::slot(field).is_none();
         }
         if let Some(cursor) = cursor {
             input.update(cx, |input, cx| {
@@ -6171,8 +6187,8 @@ impl Nimbra {
             return;
         };
         let places = Places {
-            from: self.can_change_from(),
-            cc: composer.show_cc,
+            from: self.can_change_from() && !composer.folded,
+            cc: composer.show_cc && !composer.folded,
             answer: composer.answered.is_some(),
             toolbar: composer.rich && composer.bars.has(Bar::Toolbar),
             files: composer.bars.has(Bar::Files),
@@ -6284,7 +6300,7 @@ impl Nimbra {
         let Some(composer) = &mut self.compose else {
             return;
         };
-        if !composer.show_cc || !composer.cc_empty(cx) {
+        if composer.folded || !composer.show_cc || !composer.cc_empty(cx) {
             return self.open_cc(cx);
         }
         let inside = window.is_some_and(|window| {
@@ -7317,6 +7333,12 @@ impl Nimbra {
                 )
                 .into_any_element()
         });
+        // Folded, the switch is in the row that stands in for the fields.
+        let (folded_answer, answer_pill) = if composer.folded {
+            (answer_pill, None)
+        } else {
+            (None, answer_pill)
+        };
         let to_trailing = match (answer_pill, cc_toggle) {
             (Some(answer), Some(cc)) => Some(
                 div()
@@ -7391,6 +7413,14 @@ impl Nimbra {
                 }))
                 .into_any_element()
         });
+        let recipients = composer
+            .folded
+            .then(|| composer_fold::folded_recipients(t, composer, label_w, cx));
+        let fold_toggle = matches!(
+            composer.answer_kind(),
+            Some(ComposeKind::Reply | ComposeKind::ReplyAll)
+        )
+        .then(|| composer_fold::fold_toggle(t, composer.folded, cx));
         // Address suggestions float over the fields below, in a window of their own (see
         // `suggest_popup`). Under the field, only an anchor that tells it where to be.
         let mut dropdown: Option<(Field, AnyElement)> = composer.suggest.as_ref().map(|s| {
@@ -7889,8 +7919,9 @@ impl Nimbra {
                                     // The same above and below, so the buttons sit in the middle,
                                     // level with From.
                                     .py(dp(8.))
+                                    .children(recipients)
                                     // A new message: who it is from, and a menu to change it.
-                                    .when(self.shows_from(), |d| {
+                                    .when(self.shows_from() && !composer.folded, |d| {
                                         let label = div()
                                             .w(dp(label_w))
                                             .flex_none()
@@ -8145,6 +8176,8 @@ impl Nimbra {
                                             })
                                     })
                                     .child(div().flex_1())
+                                    .children(folded_answer)
+                                    .children(fold_toggle)
                                     // They end where the fields' text does (Cc Bcc): an icon button's
                                     // box reaches 7 past its icon (30 around 16). In a window of its own
                                     // the last is the Esc key, which ends at its own edge.
@@ -8153,20 +8186,22 @@ impl Nimbra {
                                     })),
                             ),
                     )
-                    .child(takes(
-                        field(
-                            &t!("compose-to"),
-                            Some("compose-to"),
-                            &composer.to,
-                            pills(Field::To, cx),
-                            to_trailing,
-                            None,
-                        ),
-                        0,
-                        cx,
-                    ))
-                    .children(drop_for(Field::To))
-                    .when(composer.show_cc, |d| {
+                    .when(!composer.folded, |d| {
+                        d.child(takes(
+                            field(
+                                &t!("compose-to"),
+                                Some("compose-to"),
+                                &composer.to,
+                                pills(Field::To, cx),
+                                to_trailing,
+                                None,
+                            ),
+                            0,
+                            cx,
+                        ))
+                        .children(drop_for(Field::To))
+                    })
+                    .when(composer.show_cc && !composer.folded, |d| {
                         d.child(takes(
                             field(
                                 &t!("compose-cc"),

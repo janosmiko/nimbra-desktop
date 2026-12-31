@@ -75,6 +75,8 @@ mod openpgp_keys;
 use openpgp_keys::WantedKeys;
 #[path = "composer.rs"]
 mod composer;
+#[path = "composer_fold.rs"]
+mod composer_fold;
 pub(crate) use composer::pill_bindings as compose_pill_bindings;
 use composer::*;
 pub(crate) use labels::sheet_bindings as label_sheet_bindings;
