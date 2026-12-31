@@ -307,6 +307,78 @@ fn its_variables_are_filled_in_and_the_template_keeps_them() {
 }
 
 #[test]
+fn its_recipients_are_added_to_those_there() {
+    let fake = Fake::new("me@example.com");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake);
+    let id = nimbra.update(cx, |n, _| {
+        let id = n
+            .settings
+            .save_template("Report", "Untitled", "", "<p>To {{to_email}}</p>")
+            .unwrap();
+        let list = |of: &[&str]| of.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        n.settings.set_template_recipients(
+            &id,
+            &list(&["sam@example.com", "ana@example.com"]),
+            &list(&["Bob@example.com", "kim@example.com"]),
+            &list(&["log@example.com", "sam@example.com"]),
+        );
+        id
+    });
+    let recipients = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, cx| {
+            let c = n.compose.as_ref().expect("a composer");
+            let lists = [Field::To, Field::Cc, Field::Bcc].map(|f| c.recipients(f, cx));
+            (lists, c.show_cc)
+        })
+    };
+    // Into an empty message: its own first person is the one the variables name.
+    cx.simulate_keystrokes("c");
+    nimbra.update(cx, |n, cx| n.insert_template(&id, cx));
+    cx.run_until_parked();
+    assert_eq!(body(&nimbra, cx), "To sam@example.com");
+    let all = [
+        "sam@example.com, ana@example.com",
+        "Bob@example.com, kim@example.com",
+        "log@example.com",
+    ];
+    assert_eq!(recipients(cx), (all.map(String::from), true));
+    // Again: nobody twice.
+    nimbra.update(cx, |n, cx| n.insert_template(&id, cx));
+    cx.run_until_parked();
+    assert_eq!(recipients(cx).0, all.map(String::from));
+}
+
+#[test]
+fn its_recipients_leave_who_is_typed_already() {
+    let fake = Fake::new("me@example.com");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake);
+    let id = nimbra.update(cx, |n, _| {
+        let id = n
+            .settings
+            .save_template("Report", "Untitled", "", "<p>Hi</p>")
+            .unwrap();
+        let cc = ["Bob@example.com".to_string(), "kim@example.com".into()];
+        n.settings.set_template_recipients(&id, &[], &cc, &[]);
+        id
+    });
+    cx.simulate_keystrokes("c");
+    cx.simulate_input("bob@example.com");
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.insert_template(&id, cx));
+    cx.run_until_parked();
+    let (to, cc) = nimbra.read_with(cx, |n, cx| {
+        let c = n.compose.as_ref().expect("a composer");
+        (c.recipients(Field::To, cx), c.recipients(Field::Cc, cx))
+    });
+    assert_eq!(
+        (to.as_str(), cc.as_str()),
+        ("bob@example.com", "kim@example.com")
+    );
+}
+
+#[test]
 fn a_recipient_is_called_by_the_name_in_their_mail() {
     let fake = Arc::into_inner(Fake::new("me@example.com")).expect("the only one");
     let client = nimbra_core::contacts::wrap(fake, "me@example.com");
@@ -629,6 +701,27 @@ fn a_reply_started_with_a_template_has_its_variables_filled_in() {
     );
     let said = t!("template-variables-missing", names = "{{to_name}}");
     assert_eq!(nimbra.read_with(cx, |n, _| n.notice.clone()), Some(said));
+}
+
+#[test]
+fn a_reply_started_with_a_template_goes_to_its_recipients_too() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = answering(&mut app);
+    nimbra.update(cx, |n, cx| {
+        let id = n.settings.templates[0].id.clone();
+        let cc = ["kim@example.com".to_string(), "a@example.com".into()];
+        n.settings.set_template_recipients(&id, &[], &cc, &[]);
+        reply_with_the_first(n, cx);
+    });
+    cx.run_until_parked();
+    let (to, cc) = nimbra.read_with(cx, |n, cx| {
+        let c = n.compose.as_ref().expect("a reply");
+        (c.recipients(Field::To, cx), c.recipients(Field::Cc, cx))
+    });
+    assert_eq!(
+        (to.as_str(), cc.as_str()),
+        ("a@example.com", "kim@example.com")
+    );
 }
 
 #[test]
